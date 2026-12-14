@@ -70,14 +70,35 @@ remote_ptr &remote_ptr::operator=(const remote_ptr &other) noexcept {
 }
 
 beethoven::remote_ptr& beethoven::remote_ptr::operator=(beethoven::remote_ptr && other) noexcept {
-  this->mutex = other.mutex;
-  this->count = other.count;
-  this->host_addr = other.host_addr;
-  this->fpga_addr = other.fpga_addr;
-  this->len = other.len;
-  this->offset = other.offset;
-  other.mutex = nullptr;
-  other.count = nullptr;
+  if (this != &other) {
+    if (mutex) {
+      mutex->lock();
+      if (--(*count) == 0) {
+        delete count;
+        delete mutex;
+        if (host_addr) {
+          if (munmap((char *) host_addr - offset, len + offset)) {
+            printf("munmap failed: %p %ld %zu %s\n", host_addr, offset, len, strerror(errno));
+            exit(1);
+          }
+        }
+      } else {
+        mutex->unlock();
+      }
+    }
+    this->mutex = other.mutex;
+    this->count = other.count;
+    this->host_addr = other.host_addr;
+    this->fpga_addr = other.fpga_addr;
+    this->len = other.len;
+    this->offset = other.offset;
+    other.mutex = nullptr;
+    other.count = nullptr;
+    other.host_addr = nullptr;
+    other.fpga_addr = 0;
+    other.len = 0;
+    other.offset = 0;
+  }
   return *this;
 }
 
